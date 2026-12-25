@@ -36,8 +36,7 @@
 </button>
 
 <label>Select Player:</label>
-<select id="playerSelect" onchange="loadPlayer(); loadPlayerActiveQuests();">
-  <option>Loading players...</option> </select>
+<select id="playerSelect" onchange="loadPlayer()">  <option>Loading players...</option> </select>
   <button onclick="loadPlayer()">Load Player</button>
 
   <button onclick="loadPlayer()">Refresh Player</button>
@@ -457,55 +456,62 @@ async function acceptCharacterStats() {
 }
 
     async function loadPlayer() {
-      const res = await fetch("/players");
-      const players = await res.json();
-      const urlPlayerId = getPlayerIdFromUrl();
+  const res = await fetch("/players");
+  const players = await res.json();
 
-      currentPlayerId = urlPlayerId || Number(document.getElementById("playerSelect").value);      const player = players.find(p => p.id === currentPlayerId);
+  currentPlayerId =
+    Number(document.getElementById("playerSelect").value);
 
-      await showPlayer(player);
-      await loadQuestBoard();
-      await loadPlayerActiveQuests();
-    }
-
-    socket.on("playersUpdated", async (players) => {
-      document.getElementById("socketStatus").textContent = "Live update received";
-
-  await loadPlayerList();
-
-  if (!currentPlayerId) return;
-
-  const player = players.find(p => p.id === currentPlayerId);
+  const player = players.find(
+    p => Number(p.id) === currentPlayerId
+  );
 
   if (!player) {
-    currentPlayerId = null;
-
     document.getElementById("output").textContent =
-      "This character was removed from the campaign.";
-
+      "Player not found.";
     return;
   }
 
   await showPlayer(player);
   await loadQuestBoard();
+  await loadPlayerActiveQuests();
+}
+
+socket.on("playersUpdated", async () => {
+  await loadPlayerList();
+  await loadPlayer();
+
+  document.getElementById("socketStatus").textContent =
+    "Live update received";
 });
 
+socket.on("questsUpdated", async () => {
+  await loadPlayer();
+});
 
-    async function loadPlayerList() {
+   async function loadPlayerList() {
   const res = await fetch("/players");
   const players = await res.json();
 
-  document.getElementById("socketStatus").textContent =
-  "Socket connected | Players loaded: " + players.length;
   const select = document.getElementById("playerSelect");
+
+  const selectedId =
+    select.value || getPlayerIdFromUrl();
+
   select.innerHTML = "";
 
   players.forEach(player => {
     const option = document.createElement("option");
+
     option.value = player.id;
     option.textContent = `${player.name} (${player.class})`;
+
     select.appendChild(option);
   });
+
+  if (players.some(p => String(p.id) === String(selectedId))) {
+    select.value = selectedId;
+  }
 }
 
     async function loadCampaigns() {
@@ -524,18 +530,23 @@ async function acceptCharacterStats() {
 }
 
 
-    loadPlayerList();
-
-loadCampaigns().then(async () => {
-  loadQuestBoard();
+    async function initializePlayerPage() {
+  await loadPlayerList();
+  await loadCampaigns();
 
   const urlPlayerId = getPlayerIdFromUrl();
+  const select = document.getElementById("playerSelect");
 
-  if (urlPlayerId) {
-    currentPlayerId = urlPlayerId;
-    await loadPlayer();
+  if (urlPlayerId && Array.from(select.options).some(
+    option => option.value === String(urlPlayerId)
+  )) {
+    select.value = urlPlayerId;
   }
-});
+
+  await loadPlayer();
+}
+
+initializePlayerPage();
     
   </script>
 </body>
