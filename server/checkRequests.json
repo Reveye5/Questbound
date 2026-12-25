@@ -8,5 +8,15 @@
     "reason": "break open locked door",
     "status": "pending",
     "createdAt": "2026-12-25T19:40:06.711Z"
+  },
+  {
+    "id": "a3cf3f87-2da1-45b9-8622-cc1a2fcfab89",
+    "playerId": 1,
+    "campaignId": "CAMP-001",
+    "checkType": "strength",
+    "difficulty": 20,
+    "reason": "oor",
+    "status": "pending",
+    "createdAt": "2026-12-25T23:12:19.785Z"
   }
 ]

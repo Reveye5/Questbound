@@ -1,0 +1,62 @@
+[
+  {
+    "id": "5dfd7515-59fc-4b14-9757-2f0f0fa92464",
+    "playerId": 1,
+    "campaignId": "CAMP-001",
+    "intent": "I want to break down the locked door.",
+    "targetId": null,
+    "locationId": null,
+    "status": "pending",
+    "source": "player",
+    "adjudication": null,
+    "checkRequestIds": [],
+    "outcome": null,
+    "createdAt": "2026-12-25T22:20:24.007Z",
+    "resolvedAt": null
+  },
+  {
+    "id": "3808de9f-a1e4-4a66-8d9a-4da624bd28a0",
+    "playerId": 1,
+    "campaignId": "CAMP-001",
+    "intent": "break open door",
+    "targetId": null,
+    "locationId": null,
+    "status": "pending",
+    "source": "player",
+    "adjudication": null,
+    "checkRequestIds": [],
+    "outcome": null,
+    "createdAt": "2026-12-25T23:10:19.849Z",
+    "resolvedAt": null
+  },
+  {
+    "id": "8365b88f-bc04-4034-88be-8ed708b20f9f",
+    "playerId": 1,
+    "campaignId": "CAMP-001",
+    "intent": "open door",
+    "targetId": null,
+    "locationId": null,
+    "status": "pending",
+    "source": "player",
+    "adjudication": null,
+    "checkRequestIds": [],
+    "outcome": null,
+    "createdAt": "2026-12-25T23:20:37.838Z",
+    "resolvedAt": null
+  },
+  {
+    "id": "165c424f-40b1-44da-93ea-5c6fbc939051",
+    "playerId": 2,
+    "campaignId": "CAMP-001",
+    "intent": "yoo",
+    "targetId": null,
+    "locationId": null,
+    "status": "pending",
+    "source": "player",
+    "adjudication": null,
+    "checkRequestIds": [],
+    "outcome": null,
+    "createdAt": "2026-12-25T23:21:52.308Z",
+    "resolvedAt": null
+  }
+]

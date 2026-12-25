@@ -69,6 +69,38 @@
 
 </div>
 
+<h2>Declare an Action</h2>
+
+<label>What would you like to do?</label>
+
+<br><br>
+
+<textarea
+  id="playerActionIntent"
+  placeholder="Describe your intended action..."
+  maxlength="1000"
+  rows="4"
+  style="width: 90%; max-width: 500px;">
+</textarea>
+
+<br><br>
+
+<button id="submitActionButton" onclick="submitActionRequest()">
+  Submit Action
+</button>
+
+<p id="playerActionStatus"></p>
+
+<h3>My Action Requests</h3>
+
+<button onclick="loadActionRequests()">
+  Refresh Action Requests
+</button>
+
+<div id="playerActionRequests">
+  No actions submitted.
+</div>
+
 <h2>Player Check Roll</h2>
 
 <select id="playerCheckType">
@@ -235,6 +267,153 @@ async function acceptCharacterStats() {
     JSON.stringify(data, null, 2);
 
   await loadPlayer();
+}
+
+async function submitActionRequest() {
+  const playerId = Number(
+    document.getElementById("playerSelect").value
+  );
+
+  const intentInput =
+    document.getElementById("playerActionIntent");
+
+  const intent = intentInput.value.trim();
+
+  const status =
+    document.getElementById("playerActionStatus");
+
+  const button =
+    document.getElementById("submitActionButton");
+
+  if (!Number.isInteger(playerId) || playerId < 1) {
+    status.textContent = "Select a player first.";
+    return;
+  }
+
+  if (!intent) {
+    status.textContent = "Describe your intended action.";
+    return;
+  }
+
+  if (intent.length > 1000) {
+    status.textContent = "Action description is too long.";
+    return;
+  }
+
+  button.disabled = true;
+
+  try {
+    const res = await fetch("/requestaction", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        playerId,
+        intent
+      })
+    });
+
+    const data = await res.json();
+
+    if (!res.ok) {
+      status.textContent =
+        data.error || "Unable to submit action.";
+      return;
+    }
+
+    status.textContent = data.message;
+
+    intentInput.value = "";
+
+    await loadActionRequests();
+
+  } catch (error) {
+    status.textContent = "Unable to connect to server.";
+    console.error(error);
+
+  } finally {
+    button.disabled = false;
+  }
+}
+
+async function loadActionRequests() {
+  const playerId = Number(
+    document.getElementById("playerSelect").value
+  );
+
+  const box =
+    document.getElementById("playerActionRequests");
+
+  box.textContent = "Loading actions...";
+
+  if (!Number.isInteger(playerId) || playerId < 1) {
+    box.textContent = "No player selected.";
+    return;
+  }
+
+  try {
+    const res = await fetch(
+      `/actionrequests?playerId=${playerId}`
+    );
+
+    if (!res.ok) {
+      throw new Error("Unable to retrieve actions.");
+    }
+
+    const requests = await res.json();
+
+    // Prevent displaying another player's actions
+    // if the selected player changes during loading.
+    if (
+      Number(document.getElementById("playerSelect").value)
+      !== playerId
+    ) {
+      return;
+    }
+
+    box.innerHTML = "";
+
+    if (requests.length === 0) {
+      box.textContent = "No actions submitted.";
+      return;
+    }
+
+    requests.reverse().forEach(request => {
+      const card = document.createElement("div");
+
+      card.style.border = "1px solid gray";
+      card.style.padding = "10px";
+      card.style.marginBottom = "10px";
+      card.style.borderRadius = "5px";
+
+      const intent = document.createElement("p");
+      intent.textContent = `Action: ${request.intent}`;
+
+      const status = document.createElement("p");
+      status.textContent = `Status: ${request.status}`;
+
+      const date = document.createElement("p");
+      date.textContent =
+        `Submitted: ${new Date(request.createdAt).toLocaleString()}`;
+
+      card.appendChild(intent);
+      card.appendChild(status);
+      card.appendChild(date);
+
+      box.appendChild(card);
+    });
+
+  } catch (error) {
+    if (
+      Number(document.getElementById("playerSelect").value)
+      === playerId
+    ) {
+      box.textContent = "Unable to load action requests.";
+    }
+
+    console.error(error);
+  }
 }
     
     async function playerRollCheck() {
@@ -455,7 +634,7 @@ async function acceptCharacterStats() {
       ${rewardsText}`;
 }
 
-    async function loadPlayer() {
+   async function loadPlayer() {
   const res = await fetch("/players");
   const players = await res.json();
 
@@ -469,12 +648,17 @@ async function acceptCharacterStats() {
   if (!player) {
     document.getElementById("output").textContent =
       "Player not found.";
+
+    document.getElementById("playerActionRequests").textContent =
+      "No player selected.";
+
     return;
   }
 
   await showPlayer(player);
   await loadQuestBoard();
   await loadPlayerActiveQuests();
+  await loadActionRequests();
 }
 
 socket.on("playersUpdated", async () => {
@@ -487,6 +671,14 @@ socket.on("playersUpdated", async () => {
 
 socket.on("questsUpdated", async () => {
   await loadPlayer();
+});
+
+socket.on("actionRequestsUpdated", async () => {
+  await loadActionRequests();
+});
+
+socket.on("connect", async () => {
+  await loadActionRequests();
 });
 
    async function loadPlayerList() {

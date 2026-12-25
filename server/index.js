@@ -124,6 +124,19 @@ function loadItems() {
     );
 }
 
+function loadActionRequests() {
+    return JSON.parse(
+        fs.readFileSync("./actionRequests.json")
+    );
+}
+
+function saveActionRequests(requests) {
+    fs.writeFileSync(
+        "./actionRequests.json",
+        JSON.stringify(requests, null, 2)
+    );
+}
+
 function saveItems(items) {
     fs.writeFileSync("./items.json", JSON.stringify(items, null, 2));
 }
@@ -195,6 +208,95 @@ app.get("/players", (req, res) => {
     
     res.json(players);
 });      
+
+app.post("/requestaction", (req, res) => {
+    const playerId = Number(req.body.playerId);
+    const intent = req.body.intent;
+
+    const players = loadPlayers();
+    const requests = loadActionRequests();
+
+    const player = players.find(
+        p => p.id === playerId
+    );
+
+    if (!player) {
+        return res.status(404).json({
+            error: "Player not found."
+        });
+    }
+
+    if (typeof intent !== "string" || !intent.trim()) {
+        return res.status(400).json({
+            error: "Describe your intended action."
+        });
+    }
+
+    if (intent.trim().length > 1000) {
+        return res.status(400).json({
+            error: "Action description is too long."
+        });
+    }
+
+    const newRequest = {
+        id: require("crypto").randomUUID(),
+        playerId: player.id,
+        campaignId: player.campaignId,
+
+        intent: intent.trim(),
+
+        targetId: null,
+        locationId: null,
+
+        status: "pending",
+        source: "player",
+
+        adjudication: null,
+        checkRequestIds: [],
+        outcome: null,
+
+        createdAt: new Date().toISOString(),
+        resolvedAt: null
+    };
+
+    requests.push(newRequest);
+
+    saveActionRequests(requests);
+
+    io.emit("actionRequestsUpdated");
+
+    res.status(201).json({
+        message: "Action submitted to DM.",
+        request: newRequest
+    });
+});
+
+app.get("/actionrequests", (req, res) => {
+    let requests = loadActionRequests();
+
+    if (req.query.campaignId) {
+        requests = requests.filter(
+            request =>
+                request.campaignId === req.query.campaignId
+        );
+    }
+
+    if (req.query.playerId !== undefined) {
+        const playerId = Number(req.query.playerId);
+
+        if (!Number.isInteger(playerId) || playerId < 1) {
+            return res.status(400).json({
+                error: "Invalid player ID."
+            });
+        }
+
+        requests = requests.filter(
+            request => request.playerId === playerId
+        );
+    }
+
+    res.json(requests);
+});
 
 app.post("/requestcheck", (req, res) => {
     const playerId = Number(req.body.playerId);
