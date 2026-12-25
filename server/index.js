@@ -18,31 +18,6 @@ const checkTypes = {
   stealth: "Stealth"
 };
 
-function runCheck(player, checkType, difficulty) {
-    if (!checkTypes[checkType]) {
-        return {
-            error: `Invalid check type: ${checkType}`,
-            success: false
-        };
-    }
-
-    const stats = player.stats || {};
-    const modifier = stats[checkType] || 0;
-
-    const roll = rollD20();
-    const total = roll + modifier;
-
-    return {
-        checkType,
-        checkName: checkTypes[checkType],
-        difficulty,
-        roll,
-        modifier,
-        total,
-        success: total >= difficulty
-    };
-}
-
 function rollStat() {
   const result = rollDice(3, 6);
   return result.total;
@@ -102,17 +77,37 @@ function rollD20() {
 }
 
 function runCheck(player, checkType, difficulty) {
+    difficulty = Number(difficulty);
+
+    if (!Object.hasOwn(checkTypes, checkType)) {
+        return {
+            error: `Invalid check type: ${checkType}`,
+            success: false
+        };
+    }
+
+    if (!Number.isFinite(difficulty) || difficulty < 1) {
+        return {
+            error: "Invalid difficulty.",
+            success: false
+        };
+    }
+
     const stats = player.stats || {};
 
-   const baseModifier = stats[checkType] || 0;
-const equipmentBonus = getEquipmentBonus(player, checkType);
-const modifier = baseModifier + equipmentBonus;
+    const baseModifier = Number(stats[checkType]) || 0;
+
+    const equipmentBonus =
+        getEquipmentBonus(player, checkType);
+
+    const modifier = baseModifier + equipmentBonus;
 
     const roll = rollD20();
     const total = roll + modifier;
 
     return {
         checkType,
+        checkName: checkTypes[checkType],
         difficulty,
         roll,
         baseModifier,
@@ -131,6 +126,19 @@ function loadItems() {
 
 function saveItems(items) {
     fs.writeFileSync("./items.json", JSON.stringify(items, null, 2));
+}
+
+function loadCheckRequests() {
+    return JSON.parse(
+        fs.readFileSync("./checkRequests.json")
+    );
+}
+
+function saveCheckRequests(requests) {
+    fs.writeFileSync(
+        "./checkRequests.json",
+        JSON.stringify(requests, null, 2)
+    );
 }
 
 function loadJoinRequests() {
@@ -188,24 +196,92 @@ app.get("/players", (req, res) => {
     res.json(players);
 });      
 
+app.post("/requestcheck", (req, res) => {
+    const playerId = Number(req.body.playerId);
+    const checkType = req.body.checkType;
+    const difficulty = Number(req.body.difficulty);
+    const reason = String(req.body.reason || "").trim();
+
+    const players = loadPlayers();
+    const requests = loadCheckRequests();
+
+    const player = players.find(
+        p => p.id === playerId
+    );
+
+    if (!player) {
+        return res.status(404).json({
+            error: "Player not found."
+        });
+    }
+
+    if (!Object.hasOwn(checkTypes, checkType)) {
+        return res.status(400).json({
+            error: "Invalid check type."
+        });
+    }
+
+    if (!Number.isInteger(difficulty) || difficulty < 1) {
+        return res.status(400).json({
+            error: "Invalid difficulty."
+        });
+    }
+
+    const newRequest = {
+        id: require("crypto").randomUUID(),
+        playerId: player.id,
+        campaignId: player.campaignId,
+        checkType,
+        difficulty,
+        reason,
+        status: "pending",
+        createdAt: new Date().toISOString()
+    };
+
+    requests.push(newRequest);
+
+    saveCheckRequests(requests);
+
+    io.emit("checkRequestsUpdated");
+
+    res.json({
+        message: "Stat check requested.",
+        request: newRequest
+    });
+});
+
+app.get("/checkrequests", (req, res) => {
+    const requests = loadCheckRequests();
+
+    res.json(requests);
+});
+
 app.post("/rollcheck", (req, res) => {
-  const playerId = Number(req.body.playerId);
-  const checkType = req.body.checkType;
-  const difficulty = Number(req.body.difficulty) || 10;
+    const playerId = Number(req.body.playerId);
+    const checkType = req.body.checkType;
 
-  const players = loadPlayers();
-  const player = players.find(p => p.id === playerId);
+    // Temporary server-controlled difficulty
+    const difficulty = 20;
 
-  if (!player) {
-    return res.status(404).json({ error: "Player not found" });
-  }
+    const players = loadPlayers();
+    const player = players.find(p => p.id === playerId);
 
-  const check = runCheck(player, checkType, difficulty);
+    if (!player) {
+        return res.status(404).json({
+            error: "Player not found"
+        });
+    }
 
-  res.json({
-    player: player.name,
-    check: check
-  });
+    const check = runCheck(player, checkType, difficulty);
+
+    if (check.error) {
+        return res.status(400).json(check);
+    }
+
+    res.json({
+        player: player.name,
+        check: check
+    });
 });
 
 app.post("/rolldice", (req, res) => {

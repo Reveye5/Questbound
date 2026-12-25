@@ -13,7 +13,9 @@
       "ITEM-001"
     ],
     "campaignId": "CAMP-001",
-    "activeQuests": [],
+    "activeQuests": [
+      "QUEST-001"
+    ],
     "completedQuests": [
       "QUEST-001"
     ],

@@ -10,7 +10,7 @@
 <button onclick="healPlayer()">Heal Selected Player +5 HP</button>
 <button onclick="loadPlayers()">View All Players</button>
 
-<h2>DM Check Roll</h2>
+<h2>Request Player Stat Check</h2>
 
 <select id="dmCheckType">
   <option value="strength">Strength</option>
@@ -22,9 +22,30 @@
   <option value="stealth">Stealth</option>
 </select>
 
-<input id="dmCheckDifficulty" type="number" value="10">
+<label>Difficulty:</label>
 
-<button onclick="dmRollCheck()">Roll Check For Selected Player</button>
+<input id="dmCheckDifficulty"
+       type="number"
+       min="1"
+       step="1"
+       value="20">
+
+<input id="dmCheckReason"
+       placeholder="Reason for stat check">
+
+<button onclick="dmRequestCheck()">
+  Request Check From Selected Player
+</button>
+
+<p id="dmCheckStatus"></p>
+
+<h3>Stat Check Requests</h3>
+
+<button onclick="loadCheckRequests()">
+  Refresh Check Requests
+</button>
+
+<pre id="dmCheckRequests"></pre>
 
 <h2>Dice Roller</h2>
 
@@ -196,6 +217,11 @@ onchange="campaignChanged()">
     socket.on("connect", () => {
       console.log("DM dashboard connected to server");
     });
+
+    socket.on("checkRequestsUpdated", async () => {
+    await loadCheckRequests();
+    });
+
     async function damagePlayer() {
       const playerId = document.getElementById("playerSelect").value;
       const res = await fetch(`/damage/${playerId}/5`);
@@ -219,27 +245,69 @@ onchange="campaignChanged()">
   }
 }
 
-async function dmRollCheck() {
-  const playerId = document.getElementById("playerSelect").value;
-  const checkType = document.getElementById("dmCheckType").value;
-  const difficulty = document.getElementById("dmCheckDifficulty").value;
+async function dmRequestCheck() {
+    const playerId =
+        document.getElementById("playerSelect").value;
 
-  const res = await fetch("/rollcheck", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json"
-    },
-    body: JSON.stringify({
-      playerId,
-      checkType,
-      difficulty
-    })
-  });
+    const checkType =
+        document.getElementById("dmCheckType").value;
 
-  const data = await res.json();
+    const difficulty = Number(
+        document.getElementById("dmCheckDifficulty").value
+    );
 
-  document.getElementById("output").textContent =
-    JSON.stringify(data, null, 2);
+    const reason =
+        document.getElementById("dmCheckReason").value;
+
+    const status =
+        document.getElementById("dmCheckStatus");
+
+    if (!playerId) {
+        status.textContent = "Select a player first.";
+        return;
+    }
+
+    if (!Number.isInteger(difficulty) || difficulty < 1) {
+        status.textContent = "Enter a valid difficulty.";
+        return;
+    }
+
+    const res = await fetch("/requestcheck", {
+        method: "POST",
+        headers: {
+            "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
+            playerId,
+            checkType,
+            difficulty,
+            reason
+        })
+    });
+
+    const data = await res.json();
+
+    status.textContent =
+        data.message || data.error;
+
+    await loadCheckRequests();
+}
+
+async function loadCheckRequests() {
+    const res = await fetch("/checkrequests");
+    const requests = await res.json();
+
+    const campaignId =
+        document.getElementById("dmCampaignSelect").value;
+
+    const filteredRequests = requests.filter(
+        request => request.campaignId === campaignId
+    );
+
+    document.getElementById("dmCheckRequests").textContent =
+        filteredRequests.length
+            ? JSON.stringify(filteredRequests, null, 2)
+            : "No stat check requests.";
 }
 
 async function rollActionDice() {
@@ -596,10 +664,11 @@ async function createQuest() {
 }
 
 async function campaignChanged() {
-  await loadQuests();
-  await loadPlayerList();
-  await loadJoinRequests();
-  await loadActiveQuestsForSelectedPlayer();
+    await loadQuests();
+    await loadPlayerList();
+    await loadJoinRequests();
+    await loadActiveQuestsForSelectedPlayer();
+    await loadCheckRequests();
 }
 
 async function loadCampaigns() {
