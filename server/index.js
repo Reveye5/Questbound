@@ -298,6 +298,176 @@ app.get("/actionrequests", (req, res) => {
     res.json(requests);
 });
 
+app.post("/adjudicateaction", (req, res) => {
+    const actionId = req.body.actionId;
+    const decision = req.body.decision;
+    const checkType = req.body.checkType;
+    const difficulty = Number(req.body.difficulty);
+
+    const explanation =
+        String(req.body.explanation || "").trim();
+
+    const actions = loadActionRequests();
+    const players = loadPlayers();
+
+    const action = actions.find(
+        a => a.id === actionId
+    );
+
+    if (!action) {
+        return res.status(404).json({
+            error: "Action request not found."
+        });
+    }
+
+    if (action.status !== "pending") {
+        return res.status(409).json({
+            error: "This action has already been adjudicated."
+        });
+    }
+
+    const player = players.find(
+        p =>
+            p.id === action.playerId &&
+            p.campaignId === action.campaignId
+    );
+
+    if (!player) {
+        return res.status(404).json({
+            error: "Player not found in this campaign."
+        });
+    }
+
+    const allowedDecisions = [
+        "approve",
+        "deny",
+        "check"
+    ];
+
+    if (!allowedDecisions.includes(decision)) {
+        return res.status(400).json({
+            error: "Invalid adjudication decision."
+        });
+    }
+
+    if (explanation.length > 1000) {
+        return res.status(400).json({
+            error: "Explanation is too long."
+        });
+    }
+
+    if (decision === "deny" && !explanation) {
+        return res.status(400).json({
+            error: "Provide a reason for denying the action."
+        });
+    }
+
+    const now = new Date().toISOString();
+
+    let newCheck = null;
+
+    // Decision 1: Approve without a roll
+
+    if (decision === "approve") {
+        action.status = "approved";
+
+        action.outcome = {
+            success: true,
+            message: explanation || "Action approved."
+        };
+
+        action.resolvedAt = now;
+    }
+
+    // Decision 2: Deny the action
+
+    if (decision === "deny") {
+        action.status = "denied";
+
+        action.outcome = {
+            success: false,
+            message: explanation
+        };
+
+        action.resolvedAt = now;
+    }
+
+    // Decision 3: Require a stat check
+
+    if (decision === "check") {
+        if (!Object.hasOwn(checkTypes, checkType)) {
+            return res.status(400).json({
+                error: "Invalid check type."
+            });
+        }
+
+        if (!Number.isInteger(difficulty) || difficulty < 1) {
+            return res.status(400).json({
+                error: "Invalid difficulty."
+            });
+        }
+
+        const checks = loadCheckRequests();
+
+        newCheck = {
+            id: require("crypto").randomUUID(),
+
+            actionRequestId: action.id,
+
+            playerId: player.id,
+            campaignId: player.campaignId,
+
+            checkType,
+            difficulty,
+
+            reason: action.intent,
+            explanation,
+
+            source: "player_action",
+            status: "pending",
+
+            result: null,
+
+            createdAt: now,
+            resolvedAt: null
+        };
+
+        checks.push(newCheck);
+
+        action.checkRequestIds.push(newCheck.id);
+
+        action.status = "awaiting_check";
+
+        saveCheckRequests(checks);
+    }
+
+    // Record the DM's decision
+
+    action.adjudication = {
+        decision,
+        explanation,
+        checkType: decision === "check" ? checkType : null,
+        difficulty: decision === "check" ? difficulty : null,
+        adjudicatedAt: now
+    };
+
+    saveActionRequests(actions);
+
+    // Notify connected dashboards
+
+    io.emit("actionRequestsUpdated");
+
+    if (newCheck) {
+        io.emit("checkRequestsUpdated");
+    }
+
+    res.json({
+        message: "Action adjudicated successfully.",
+        action,
+        checkRequest: newCheck
+    });
+});
+
 app.post("/requestcheck", (req, res) => {
     const playerId = Number(req.body.playerId);
     const checkType = req.body.checkType;
